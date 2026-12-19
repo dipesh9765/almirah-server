@@ -1,0 +1,7 @@
+dist/
+coverage/
+spikes/
+**/android/
+**/.expo/
+package-lock.json
+*.md

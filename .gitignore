@@ -1,0 +1,31 @@
+node_modules/
+dist/
+build/
+coverage/
+*.log
+.env
+.env.*
+
+# Expo / React Native
+.expo/
+android/
+# The generated app project is ignored; the hand-written native modules are source.
+!apps/mobile/modules/*/android/
+ios/
+*.apk
+*.aab
+*.keystore
+
+# Local runtime data (never commit backups or the index)
+data/
+*.sqlite
+*.sqlite-*
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Spike outputs and downloaded OCR models
+spikes/ocr/out/
+*.traineddata
+*.tsbuildinfo
+autostart-report.txt
