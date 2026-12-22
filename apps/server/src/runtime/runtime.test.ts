@@ -6,14 +6,14 @@ import type { ResourceMonitor } from '../platform/resourceMonitor.js';
 import type { DesktopShell } from '../platform/shell.js';
 import type { TrayController } from '../platform/tray.js';
 import { BackupDriveMissingError } from '../storage/layout.js';
-import { GB, T0, tempRoot } from '../testing/harness.js';
+import { T0, tempRoot } from '../testing/harness.js';
 import type { RemoteStatus } from '../net/remoteAccess.js';
 import { Runtime } from './runtime.js';
 import type { TrayAction, TrayView } from './trayView.js';
 
 const MIN = 60_000;
-const CALM = { freeBytes: 8 * GB, cpuPercent: 5 };
-const LOADED = { freeBytes: 0.5 * GB, cpuPercent: 99 };
+const CALM = { ramPercent: 40, cpuPercent: 5 };
+const LOADED = { ramPercent: 97, cpuPercent: 99 };
 
 const config: Config = {
   root: 'unused',
@@ -21,10 +21,10 @@ const config: Config = {
   tools: { ffmpeg: 'ffmpeg', tesseract: 'tesseract', cloudflared: 'cloudflared' },
   autoPause: {
     sampleSeconds: 10,
-    enterFreeBytes: 1.5 * GB,
+    enterRamPercent: 90,
     enterCpuPercent: 80,
     enterSamples: 3,
-    exitFreeBytes: 2 * GB,
+    exitRamPercent: 85,
     exitCpuPercent: 50,
     exitSamples: 6,
   },

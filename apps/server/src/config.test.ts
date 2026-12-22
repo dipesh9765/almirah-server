@@ -27,10 +27,10 @@ describe('loadConfig', () => {
       port: DEFAULT_PORT,
       autoPause: {
         sampleSeconds: 10,
-        enterFreeBytes: 1.5 * 1024 ** 3,
+        enterRamPercent: 90,
         enterCpuPercent: 80,
         enterSamples: 3,
-        exitFreeBytes: 2 * 1024 ** 3,
+        exitRamPercent: 85,
         exitCpuPercent: 50,
         exitSamples: 6,
       },
@@ -40,6 +40,22 @@ describe('loadConfig', () => {
         cloudflared: 'cloudflared',
       },
     });
+  });
+  it('pause and resume levels can be set, with 90% RAM as the default way to pause', () => {
+    expect(loadConfig(file('{}')).autoPause).toMatchObject({ enterRamPercent: 90, exitRamPercent: 85 });
+    const c = loadConfig(file(JSON.stringify({ autoPause: { enterRamPercent: 95, exitRamPercent: 70 } })));
+    expect(c.autoPause).toMatchObject({ enterRamPercent: 95, exitRamPercent: 70, enterCpuPercent: 80 });
+  });
+  it.each([
+    { enterRamPercent: 0 },
+    { enterRamPercent: 101 },
+    { exitRamPercent: 0 },
+    { exitRamPercent: 91 }, // resume level above the default pause level would flap
+    { enterRamPercent: 80 }, // below the default resume level
+    { exitCpuPercent: 90 },
+    { enterFreeBytes: 1 }, // replaced by enterRamPercent
+  ])('rejects bad pause levels %j', (autoPause) => {
+    expect(() => loadConfig(file(JSON.stringify({ autoPause })))).toThrow(/invalid/);
   });
   it('a fixed internet address needs both its token and an https address', () => {
     const remote = { tunnelToken: 't', publicUrl: 'https://almirah.example.com' };

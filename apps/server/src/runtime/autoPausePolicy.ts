@@ -1,16 +1,17 @@
 export interface AutoPauseThresholds {
-  /** Busy after `enterSamples` in a row with free RAM below this **or** CPU above `enterCpuPercent`. */
-  enterFreeBytes: number;
+  /** Busy after `enterSamples` in a row with more than this share of RAM in use **or** CPU above `enterCpuPercent`. */
+  enterRamPercent: number;
   enterCpuPercent: number;
   enterSamples: number;
-  /** Not busy after `exitSamples` in a row with free RAM above this **and** CPU below `exitCpuPercent`. */
-  exitFreeBytes: number;
+  /** Not busy after `exitSamples` in a row with less than this share of RAM in use **and** CPU below `exitCpuPercent`. */
+  exitRamPercent: number;
   exitCpuPercent: number;
   exitSamples: number;
 }
 
 export interface ResourceSample {
-  freeBytes: number;
+  /** Share of the laptop's RAM in use, 0 to 100. */
+  ramPercent: number;
   cpuPercent: number;
 }
 
@@ -29,8 +30,8 @@ export function nextAutoPause(
   t: AutoPauseThresholds,
 ): AutoPauseState {
   const towardsFlip = state.busy
-    ? s.freeBytes > t.exitFreeBytes && s.cpuPercent < t.exitCpuPercent
-    : s.freeBytes < t.enterFreeBytes || s.cpuPercent > t.enterCpuPercent;
+    ? s.ramPercent < t.exitRamPercent && s.cpuPercent < t.exitCpuPercent
+    : s.ramPercent > t.enterRamPercent || s.cpuPercent > t.enterCpuPercent;
   if (!towardsFlip) return { busy: state.busy, streak: 0 };
   const streak = state.streak + 1;
   return streak >= (state.busy ? t.exitSamples : t.enterSamples)

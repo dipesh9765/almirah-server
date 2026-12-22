@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { DEFAULT_PORT } from '@almirah/shared';
 import { z } from 'zod';
 
-const GB = 1024 ** 3;
 /** Where the UB Mannheim installer (winget) puts it. */
 export const DEFAULT_TESSERACT = 'C:\\Program Files\\Tesseract-OCR\\tesseract.exe';
 
@@ -20,20 +19,20 @@ const Config = z
     autoPause: z
       .object({
         sampleSeconds: z.number().int().min(1).default(10),
-        enterFreeBytes: z
-          .number()
-          .nonnegative()
-          .default(1.5 * GB),
+        /** Backups pause while more than this share of the laptop's RAM is in use... */
+        enterRamPercent: z.number().min(1).max(100).default(90),
         enterCpuPercent: z.number().min(0).max(100).default(80),
         enterSamples: z.number().int().min(1).default(3),
-        exitFreeBytes: z
-          .number()
-          .nonnegative()
-          .default(2 * GB),
+        /** ...and resume once it has stayed below this. */
+        exitRamPercent: z.number().min(1).max(100).default(85),
         exitCpuPercent: z.number().min(0).max(100).default(50),
         exitSamples: z.number().int().min(1).default(6),
       })
       .strict()
+      .refine(
+        (a) => a.exitRamPercent <= a.enterRamPercent && a.exitCpuPercent <= a.enterCpuPercent,
+        'the resume levels (exit...) must not be above the pause levels (enter...), or backups would flap',
+      )
       .prefault({}),
     /** External programs. A bare name is looked up on PATH. */
     tools: z
