@@ -15,6 +15,7 @@ describe('trayView', () => {
       canPause: true,
       canResume: false,
       ready: true,
+      remoteOn: false,
     });
   });
   it('busy: can pause, nothing to resume', () => {
@@ -25,6 +26,7 @@ describe('trayView', () => {
       canPause: true,
       canResume: false,
       ready: true,
+      remoteOn: false,
     });
   });
   it('timed pause shows the injected formatter output', () => {
@@ -49,6 +51,7 @@ describe('trayView', () => {
       canPause: false,
       canResume: false,
       ready: false,
+      remoteOn: false,
     });
   });
 
@@ -61,6 +64,7 @@ describe('trayView', () => {
       canPause: false,
       canResume: false,
       ready: false,
+      remoteOn: false,
     });
   });
   it('default formatter yields a non-empty time', () => {
@@ -83,5 +87,15 @@ describe('trayView text progress', () => {
   });
   it('nothing left shows nothing', () => {
     expect(withText({ left: 0, problem: null }).detail).toBeNull();
+  });
+
+  it('internet access: checked whenever on, and a problem outranks other detail while running', () => {
+    expect(trayView(serving('running'), 'h', fmt, { state: 'starting' }).remoteOn).toBe(true);
+    expect(trayView(serving('running'), 'h', fmt, { state: 'on', url: 'https://a.example' }).remoteOn).toBe(
+      true,
+    );
+    expect(trayView(serving('running'), 'h', fmt, { state: 'off' }).remoteOn).toBe(false);
+    const broken = trayView(serving('running'), 'h', fmt, { state: 'problem', problem: 'Needs cloudflared' });
+    expect(broken).toMatchObject({ remoteOn: true, detail: 'Needs cloudflared', tone: 'running' });
   });
 });

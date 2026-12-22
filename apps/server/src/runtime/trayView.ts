@@ -1,3 +1,4 @@
+import type { RemoteStatus } from '../net/remoteAccess.js';
 import type { OcrProgress } from '../ocr/ocrWorker.js';
 import type { ServerStateSnapshot } from './pauseController.js';
 
@@ -14,10 +15,12 @@ export interface TrayView {
   canResume: boolean;
   /** False while starting or while the backup drive is missing: pairing and the folder make no sense then. */
   ready: boolean;
+  /** "Use away from home Wi-Fi": checked while the user has it on, whether or not it is working yet. */
+  remoteOn: boolean;
 }
 
 export type TrayAction =
-  'pause30' | 'pause60' | 'pauseUntilResumed' | 'resume' | 'pair' | 'openFolder' | 'quit';
+  'pause30' | 'pause60' | 'pauseUntilResumed' | 'resume' | 'pair' | 'toggleRemote' | 'openFolder' | 'quit';
 
 export type RuntimeStatus =
   | { kind: 'starting' }
@@ -31,6 +34,7 @@ export function trayView(
   status: RuntimeStatus,
   address: string,
   formatTime: (d: Date) => string = (d) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+  remote: RemoteStatus = { state: 'off' },
 ): TrayView {
   // The state is always in words (label and tooltip), never only in the icon's colour.
   const view = (
@@ -47,6 +51,7 @@ export function trayView(
     canPause: ready,
     canResume,
     ready,
+    remoteOn: remote.state !== 'off',
   });
   if (status.kind === 'starting') return view('paused', 'Starting…', null, false, false);
   if (status.kind === 'driveMissing') {
@@ -66,7 +71,14 @@ export function trayView(
     case 'busy':
       return view('busy', 'Waiting: laptop is busy', 'Backups continue by themselves', true, false);
     case 'running':
-      return view('running', 'Running', textLine(status.text), true, false);
+      // A broken internet connection is the one thing the user can fix, so it outranks progress text.
+      return view(
+        'running',
+        'Running',
+        remote.state === 'problem' ? remote.problem : textLine(status.text),
+        true,
+        false,
+      );
   }
 }
 

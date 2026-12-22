@@ -21,10 +21,17 @@ Backups go to `D:\Almirah` (or `Almirah` in your user folder if there is no `D:`
 - **Something wrong:** run `check-autostart.bat` and read `autostart-report.txt`.
 - **Update:** quit Almirah from the tray, replace the folder with a new download, run `setup.bat` again.
 
+## Away from home
+
+Right-click the Almirah tray icon and tick **Let my phone connect from anywhere**. Your phone can then reach
+the laptop over mobile data or any other network, as long as the laptop is on and awake. It is off by
+default. Details, and what the phone app needs to do: [docs/remote-access.md](docs/remote-access.md).
+
 ## Security
 
-The phone and laptop talk over plain HTTP on your home network, protected by a pairing token. Use it only on
-a network you trust, and never forward its port to the internet. Privacy: [PRIVACY.md](PRIVACY.md).
+On your home network the phone and laptop talk over plain HTTP, protected by a pairing token. Use it only on
+a network you trust, and never forward its port to the internet: the tray option above is the safe way to
+reach the laptop from outside (HTTPS through Cloudflare, no open port). Privacy: [PRIVACY.md](PRIVACY.md).
 
 ## Development
 

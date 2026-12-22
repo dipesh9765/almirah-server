@@ -7,6 +7,7 @@ import type { DesktopShell } from '../platform/shell.js';
 import type { TrayController } from '../platform/tray.js';
 import { BackupDriveMissingError } from '../storage/layout.js';
 import { GB, T0, tempRoot } from '../testing/harness.js';
+import type { RemoteStatus } from '../net/remoteAccess.js';
 import { Runtime } from './runtime.js';
 import type { TrayAction, TrayView } from './trayView.js';
 
@@ -17,7 +18,7 @@ const LOADED = { freeBytes: 0.5 * GB, cpuPercent: 99 };
 const config: Config = {
   root: 'unused',
   port: 50123,
-  tools: { ffmpeg: 'ffmpeg', tesseract: 'tesseract' },
+  tools: { ffmpeg: 'ffmpeg', tesseract: 'tesseract', cloudflared: 'cloudflared' },
   autoPause: {
     sampleSeconds: 10,
     enterFreeBytes: 1.5 * GB,
@@ -69,8 +70,19 @@ function setup(createAppImpl: () => Promise<App>) {
   const log = vi.fn();
   const clock = { ms: T0 };
   const createAppFn = vi.fn(createAppImpl);
+  const tunnel = { status: { state: 'off' } as RemoteStatus };
+  const remote = {
+    start: vi.fn(() => {
+      tunnel.status = { state: 'starting' };
+    }),
+    stop: vi.fn(() => {
+      tunnel.status = { state: 'off' };
+    }),
+    status: () => tunnel.status,
+  };
   const rt = new Runtime({
     config,
+    remote,
     tray,
     shell,
     monitor,
@@ -90,6 +102,8 @@ function setup(createAppImpl: () => Promise<App>) {
     sample,
     clock,
     createAppFn,
+    remote,
+    tunnel,
     last: () => views[views.length - 1],
     act: async (a: TrayAction) => {
       onAction(a);
@@ -156,6 +170,54 @@ describe('Runtime', () => {
     expect(s.shell.open).toHaveBeenCalledWith('http://127.0.0.1:50123/pairing');
     await s.act('openFolder');
     expect(s.shell.open).toHaveBeenLastCalledWith(app.layout.originals);
+  });
+
+  it('internet access is off until the tray switch is used, and the choice survives a restart', async () => {
+    const root = tempRoot();
+    const open = () =>
+      createApp({
+        root,
+        serverState: () => ({ state: 'running', pausedUntil: null }),
+        pairingTarget: () => Promise.resolve({ host: '192.168.1.50', port: 47322 }),
+      }).then((app) => {
+        vi.spyOn(app.server, 'listen').mockResolvedValue(undefined);
+        vi.spyOn(app, 'backupDatabase').mockResolvedValue(undefined);
+        apps.push(app);
+        return app;
+      });
+    const first = setup(open);
+    await first.rt.start();
+    expect(first.remote.start).not.toHaveBeenCalled();
+    expect(first.last()?.remoteOn).toBe(false);
+
+    await first.act('toggleRemote');
+    expect(first.remote.start).toHaveBeenCalledTimes(1);
+    expect(first.last()?.remoteOn).toBe(true);
+    await apps.pop()?.close();
+
+    const second = setup(open);
+    await second.rt.start();
+    expect(second.remote.start).toHaveBeenCalledTimes(1); // switched on by the saved choice
+
+    await second.act('toggleRemote');
+    expect(second.remote.stop).toHaveBeenCalledTimes(1);
+    expect(second.last()?.remoteOn).toBe(false);
+    await apps.pop()?.close();
+
+    const third = setup(open);
+    await third.rt.start();
+    expect(third.remote.start).not.toHaveBeenCalled();
+  });
+
+  it('shows why internet access is not working, and stops the tunnel on quit', async () => {
+    const app = await realApp();
+    const s = setup(() => Promise.resolve(app));
+    await s.rt.start();
+    s.tunnel.status = { state: 'problem', problem: 'Internet access needs cloudflared.' };
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(s.last()).toMatchObject({ detail: 'Internet access needs cloudflared.', remoteOn: true });
+    await s.rt.stop();
+    expect(s.remote.stop).toHaveBeenCalled();
   });
 
   it('quit closes the app and the tray, then exits 0, once', async () => {

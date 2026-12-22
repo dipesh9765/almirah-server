@@ -21,6 +21,12 @@ Your files, their names, dates and folders, and your phone's name go to your lap
 under your control. The connection is plain HTTP on your local network, protected by a pairing token; it is
 not encrypted, so use Almirah on a network you trust.
 
+**Optional: using it away from home.** If you tick "Let my phone connect from anywhere" on the laptop, your
+phone's requests travel over HTTPS through [Cloudflare's tunnel service](https://www.cloudflare.com/privacy/)
+to your laptop. The files still end up only on your laptop, but they pass through Cloudflare's network, which
+ends the encryption on its side and could in principle see them. Cloudflare's own privacy policy applies to
+that traffic. This is off until you turn it on, and unticking it turns it off again.
+
 The app has no advertising and no analytics of its own. The code scanner uses Google's ML Kit, which may send
 Google diagnostic information such as device model, app version, performance figures and an identifier; it does
 not send your camera images. See [Google's ML Kit disclosure](https://developers.google.com/ml-kit/android-data-disclosure).

@@ -34,8 +34,26 @@ describe('loadConfig', () => {
         exitCpuPercent: 50,
         exitSamples: 6,
       },
-      tools: { ffmpeg: 'ffmpeg', tesseract: 'C:\\Program Files\\Tesseract-OCR\\tesseract.exe' },
+      tools: {
+        ffmpeg: 'ffmpeg',
+        tesseract: 'C:\\Program Files\\Tesseract-OCR\\tesseract.exe',
+        cloudflared: 'cloudflared',
+      },
     });
+  });
+  it('a fixed internet address needs both its token and an https address', () => {
+    const remote = { tunnelToken: 't', publicUrl: 'https://almirah.example.com' };
+    expect(loadConfig(file(JSON.stringify({ remote }))).remote).toEqual(remote);
+    expect(loadConfig(file('{}')).remote).toBeUndefined();
+    for (const bad of [
+      { tunnelToken: 't' },
+      { publicUrl: remote.publicUrl },
+      { ...remote, publicUrl: 'http://almirah.example.com' },
+      { ...remote, publicUrl: 'not a url' },
+      { ...remote, extra: 1 },
+    ]) {
+      expect(() => loadConfig(file(JSON.stringify({ remote: bad })))).toThrow(/invalid/);
+    }
   });
   it('empty object gives defaults', () => {
     expect(loadConfig(file('{}')).autoPause.enterSamples).toBe(3);

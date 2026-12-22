@@ -44,9 +44,20 @@ const Config = z
         tesseract: z.string().min(1).default(DEFAULT_TESSERACT),
         /** Folder with eng, hin and mar traineddata. Default: `<root>\\tessdata`. */
         tessdata: z.string().min(1).optional(),
+        /** Cloudflare's tunnel program, used only when internet access is switched on in the tray. */
+        cloudflared: z.string().min(1).default('cloudflared'),
       })
       .strict()
       .prefault({}),
+    /**
+     * Optional fixed address for internet access. Without it each restart of the laptop gets a new random
+     * one. Both come from a tunnel made in the Cloudflare dashboard (Zero Trust > Networks > Tunnels),
+     * pointing at http://127.0.0.1:<port>.
+     */
+    remote: z
+      .object({ tunnelToken: z.string().min(1), publicUrl: z.url({ protocol: /^https$/ }) })
+      .strict()
+      .optional(),
   })
   .strict();
 export type Config = z.infer<typeof Config>;

@@ -32,6 +32,8 @@ export interface AppOptions {
   logger?: FastifyServerOptions['logger'];
   /** Where phones reach this laptop (LAN address and port), encoded in the pairing QR. */
   pairingTarget: () => Promise<{ host: string; port: number }>;
+  /** The HTTPS address that reaches this laptop from the internet, if internet access is on. Default: none. */
+  remoteUrl?: () => string | null;
   /** Defaults to ffmpeg found on PATH. */
   thumbnails?: ThumbnailGenerator;
   /** Text reading. Defaults to Tesseract in Program Files with models in `<root>\\tessdata`, ffmpeg on PATH. */
@@ -117,6 +119,7 @@ export async function createApp(options: AppOptions): Promise<App> {
     freeBytes,
     now,
     pairingTarget: options.pairingTarget,
+    remoteUrl: options.remoteUrl ?? (() => null),
     ...(options.logger === undefined ? {} : { logger: options.logger }),
   });
 

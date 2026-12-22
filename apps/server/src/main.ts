@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { configPath, loadConfig, tessdataDir, type Config } from './config.js';
 import { lanAddress } from './net/lanAddress.js';
+import { FALLBACK_CLOUDFLARED, RemoteAccess } from './net/remoteAccess.js';
 import { WindowsTaskSchedulerInstaller, type AutoStartInstaller } from './platform/autoStart.js';
 import { NodeOsResourceMonitor } from './platform/resourceMonitor.js';
 import { WindowsShell } from './platform/shell.js';
@@ -38,8 +39,19 @@ function logFallback(message: string, err?: unknown): void {
 }
 
 function run(config: Config): Promise<void> {
+  const remote = new RemoteAccess({
+    port: config.port,
+    commands: [config.tools.cloudflared, FALLBACK_CLOUDFLARED],
+    named: config.remote,
+    log: logFallback,
+  });
+  // Windows does not end a child program with its parent: never leave a tunnel running without Almirah.
+  process.once('exit', () => {
+    remote.stop();
+  });
   const runtime = new Runtime({
     config,
+    remote,
     tray: new Systray2Tray(),
     shell: new WindowsShell(),
     monitor: new NodeOsResourceMonitor(),
@@ -52,6 +64,7 @@ function run(config: Config): Promise<void> {
         root: config.root,
         serverState,
         pairingTarget: async () => ({ host: await lanAddress(), port: config.port }),
+        remoteUrl: () => remote.url(),
         thumbnails: new FfmpegThumbnailer(config.tools.ffmpeg),
         ocr: {
           engine: new TesseractCliEngine(config.tools.tesseract, tessdataDir(config)),

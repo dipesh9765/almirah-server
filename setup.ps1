@@ -14,6 +14,13 @@ function Find-Node {
 }
 function Find-Ffmpeg { (Get-Command ffmpeg -ErrorAction SilentlyContinue).Source }
 function Find-Tesseract { if (Test-Path $defaultTesseract) { $defaultTesseract } }
+# Only used if the user ticks "Let my phone connect from anywhere"; installing it turns nothing on.
+function Find-Cloudflared {
+  $c = (Get-Command cloudflared -ErrorAction SilentlyContinue).Source
+  if ($c) { return $c }
+  $fixed = 'C:\Program Files (x86)\cloudflared\cloudflared.exe'
+  if (Test-Path $fixed) { $fixed }
+}
 
 function Install-IfMissing($name, $find, $wingetId) {
   if (& $find) { Write-Host "OK       $name"; return }
@@ -32,6 +39,7 @@ function Install-IfMissing($name, $find, $wingetId) {
 Install-IfMissing 'Node.js 22+' { Find-Node } 'OpenJS.NodeJS.LTS'
 Install-IfMissing 'FFmpeg' { Find-Ffmpeg } 'Gyan.FFmpeg'
 Install-IfMissing 'Tesseract OCR' { Find-Tesseract } 'UB-Mannheim.TesseractOCR'
+Install-IfMissing 'Cloudflare Tunnel (for use away from home)' { Find-Cloudflared } 'Cloudflare.cloudflared'
 
 # Backups that already exist must stay where the app looks for them, so only a laptop that has never had
 # Almirah gets to choose a folder.
