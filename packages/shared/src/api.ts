@@ -67,6 +67,14 @@ export const StatusResponse = z.object({
 });
 export type StatusResponse = z.infer<typeof StatusResponse>;
 
+/**
+ * `GET /remote` (paired phones only): the HTTPS address that reaches this laptop from outside the home
+ * network, or null when internet access is off or not ready. The phone stores it while it is on the home
+ * network and falls back to it when the laptop's local address does not answer.
+ */
+export const RemoteResponse = z.object({ url: z.url().nullable() });
+export type RemoteResponse = z.infer<typeof RemoteResponse>;
+
 export const CheckItem = z.object({ key: id, name, size: fileSize, takenAt: isoDate.nullable() });
 export type CheckItem = z.infer<typeof CheckItem>;
 

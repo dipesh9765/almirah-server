@@ -4,13 +4,14 @@ import { NodeOsResourceMonitor } from './resourceMonitor.js';
 type Times = { user: number; nice: number; sys: number; idle: number; irq: number };
 const cpu = (t: Partial<Times>) => ({ times: { user: 0, nice: 0, sys: 0, idle: 0, irq: 0, ...t } });
 
-function monitor(initial: Array<Partial<Times>>, free = 123) {
+function monitor(initial: Array<Partial<Times>>, free = 123, total = 1000) {
   let cpus = initial.map(cpu);
   let freeBytes = free;
   return {
     m: new NodeOsResourceMonitor(
       () => cpus,
       () => freeBytes,
+      () => total,
     ),
     set: (next: Array<Partial<Times>>, f = freeBytes) => {
       cpus = next.map(cpu);
@@ -20,9 +21,14 @@ function monitor(initial: Array<Partial<Times>>, free = 123) {
 }
 
 describe('NodeOsResourceMonitor', () => {
-  it('first sample has cpu 0 and the free memory', () => {
-    const { m } = monitor([{ user: 500, nice: 0, sys: 500, idle: 1000, irq: 0 }], 4096);
-    expect(m.sample()).toEqual({ freeBytes: 4096, cpuPercent: 0 });
+  it('first sample has cpu 0 and the share of RAM in use', () => {
+    const { m } = monitor([{ user: 500, nice: 0, sys: 500, idle: 1000, irq: 0 }], 2048, 8192);
+    expect(m.sample()).toEqual({ ramPercent: 75, cpuPercent: 0 });
+  });
+  it('RAM share stays within 0 to 100 even for odd readings', () => {
+    expect(monitor([{ idle: 1 }], 0, 100).m.sample().ramPercent).toBe(100);
+    expect(monitor([{ idle: 1 }], 150, 100).m.sample().ramPercent).toBe(0);
+    expect(monitor([{ idle: 1 }], 5, 0).m.sample().ramPercent).toBe(0);
   });
   it('computes busy share from the delta between samples, summed over cores', () => {
     const { m, set } = monitor([{ idle: 100 }, { idle: 100 }]);
@@ -65,10 +71,10 @@ describe('NodeOsResourceMonitor', () => {
     expect(v).toBeGreaterThanOrEqual(0);
     expect(v).toBeLessThanOrEqual(100);
   });
-  it('reads free memory fresh each time', () => {
-    const { m, set } = monitor([{ idle: 1 }], 10);
-    expect(m.sample().freeBytes).toBe(10);
+  it('reads memory fresh each time', () => {
+    const { m, set } = monitor([{ idle: 1 }], 10, 100);
+    expect(m.sample().ramPercent).toBe(90);
     set([{ idle: 2 }], 20);
-    expect(m.sample().freeBytes).toBe(20);
+    expect(m.sample().ramPercent).toBe(80);
   });
 });

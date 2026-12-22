@@ -18,6 +18,7 @@ import {
   type FileCheckResponse,
   type FileSummary,
   type ListFilesResponse,
+  type RemoteResponse,
   type StatusResponse,
 } from '@almirah/shared';
 import type { z } from 'zod';
@@ -36,6 +37,12 @@ import type { UploadService } from '../uploads/uploadService.js';
 const REQUEST_TIMEOUT_MS = 120_000;
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i;
+/**
+ * Set by the tunnel (Cloudflare) or any proxy in front of us. The tunnel program runs on this laptop, so
+ * its requests look like they come from loopback; these headers are how they are told apart from a person
+ * sitting at the laptop.
+ */
+const PROXY_HEADERS = ['cf-connecting-ip', 'cf-ray', 'x-forwarded-for', 'x-forwarded-host', 'forwarded'];
 const DEFAULT_LIST_LIMIT = 60;
 /** `type/subtype` only: anything else from the phone is served as plain bytes. */
 const MIME = /^[\w.+-]+\/[\w.+-]+$/;
@@ -59,6 +66,8 @@ export interface HttpDeps {
   now: () => Date;
   /** Where phones reach this laptop; encoded in the pairing QR. */
   pairingTarget: () => Promise<{ host: string; port: number }>;
+  /** The HTTPS address that reaches this laptop from the internet, while internet access is on and ready. */
+  remoteUrl: () => string | null;
   logger?: FastifyServerOptions['logger'];
 }
 
@@ -93,12 +102,20 @@ export function buildServer(deps: HttpDeps): FastifyInstance {
     return { app: 'almirah', apiVersion: API_VERSION, ...(proof === undefined ? {} : { proof }) };
   });
 
-  app.post('/pair', (req) => deps.pairing.pair(parse(PairRequest, req.body), req.ip));
+  // Pairing happens in front of the laptop's QR code, on the home network: never through the internet
+  // tunnel, so strangers who find the public address cannot even try guessing codes.
+  app.post('/pair', (req) => {
+    if (viaProxy(req.headers)) throw notFound('Page');
+    return deps.pairing.pair(parse(PairRequest, req.body), req.ip);
+  });
 
   // Only someone at the laptop may see a pairing code. The Host check stops DNS rebinding: a web page
   // whose domain resolves to 127.0.0.1 arrives from loopback too, but with its own name as Host.
   app.get('/pairing', async (req, reply) => {
-    const local = LOOPBACK.has(req.socket.remoteAddress ?? '') && LOOPBACK_HOST.test(req.headers.host ?? '');
+    const local =
+      LOOPBACK.has(req.socket.remoteAddress ?? '') &&
+      LOOPBACK_HOST.test(req.headers.host ?? '') &&
+      !viaProxy(req.headers);
     if (!local) throw notFound('Page');
     const { host, port } = await deps.pairingTarget();
     const html = LOOPBACK.has(host)
@@ -128,6 +145,8 @@ export function buildServer(deps: HttpDeps): FastifyInstance {
         serverTime: deps.now().toISOString(),
       };
     });
+
+    authed.get('/remote', (): RemoteResponse => ({ url: deps.remoteUrl() }));
 
     authed.post('/files/check', (req): FileCheckResponse => ({
       known: deps.uploads.knownItems(parse(FileCheckRequest, req.body).items),
@@ -234,6 +253,10 @@ export function buildServer(deps: HttpDeps): FastifyInstance {
   });
 
   return app;
+}
+
+function viaProxy(headers: Record<string, unknown>): boolean {
+  return PROXY_HEADERS.some((name) => headers[name] !== undefined);
 }
 
 function fileId(raw: string): number {

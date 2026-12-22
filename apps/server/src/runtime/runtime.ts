@@ -1,6 +1,7 @@
 import type { App } from '../app.js';
 import type { Config } from '../config.js';
 import { SettingsRepo } from '../db/settingsRepo.js';
+import type { RemoteStatus } from '../net/remoteAccess.js';
 import type { ResourceMonitor } from '../platform/resourceMonitor.js';
 import type { DesktopShell } from '../platform/shell.js';
 import type { TrayController } from '../platform/tray.js';
@@ -12,6 +13,15 @@ import { trayView, type RuntimeStatus, type TrayAction } from './trayView.js';
 const MINUTE = 60_000;
 const DRIVE_RETRY_MS = 30_000;
 const HOUSEKEEPING_MS = 60 * MINUTE;
+/** Setting: '1' while the user wants phones to reach this laptop from outside the home network. */
+const REMOTE_KEY = 'remote';
+
+/** The tunnel to the internet (see net/remoteAccess.ts). Off until the user switches it on in the tray. */
+export interface RemoteSwitch {
+  start(): void;
+  stop(): void;
+  status(): RemoteStatus;
+}
 
 export interface RuntimeDeps {
   config: Config;
@@ -19,6 +29,7 @@ export interface RuntimeDeps {
   shell: DesktopShell;
   monitor: ResourceMonitor;
   lanAddress: () => Promise<string>;
+  remote: RemoteSwitch;
   /** Builds the app (storage, DB, recovery, HTTP). Throws BackupDriveMissingError if the drive is absent. */
   createApp: (serverState: () => ServerStateSnapshot) => Promise<App>;
   now: () => Date;
@@ -30,6 +41,7 @@ export interface RuntimeDeps {
 export class Runtime {
   private app: App | undefined;
   private pause: PauseController | undefined;
+  private settings: SettingsRepo | undefined;
   private autoPause: AutoPauseState = INITIAL_AUTO_PAUSE;
   private address = '';
   private readonly timers: NodeJS.Timeout[] = [];
@@ -62,6 +74,7 @@ export class Runtime {
     this.stopping = true;
     this.timers.forEach(clearInterval);
     clearTimeout(this.retryTimer);
+    this.deps.remote.stop();
     try {
       await this.app?.close();
     } catch (err) {
@@ -108,6 +121,9 @@ export class Runtime {
       case 'pair':
         if (this.app) deps.shell.open(`http://127.0.0.1:${deps.config.port}/pairing`);
         break;
+      case 'toggleRemote':
+        if (this.settings) this.setRemote(this.deps.remote.status().state === 'off');
+        break;
       case 'openFolder':
         if (this.app) deps.shell.open(this.app.layout.originals);
         break;
@@ -138,7 +154,8 @@ export class Runtime {
     }
     this.app = app;
     this.driveMissing = false;
-    this.pause = new PauseController(new SettingsRepo(app.db), this.deps.now);
+    this.settings = new SettingsRepo(app.db);
+    this.pause = new PauseController(this.settings, this.deps.now);
     try {
       await app.server.listen({ host: '0.0.0.0', port: this.deps.config.port });
     } catch (err) {
@@ -149,6 +166,8 @@ export class Runtime {
     // Quit while the port was opening: the database may already be closed, so start no background work.
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- stop() can run during the await
     if (this.stopping) return;
+    // The tunnel forwards to the port that is now open, and only on the user's say-so (kept across restarts).
+    if (this.settings.get(REMOTE_KEY) === '1') this.deps.remote.start();
     app.ocr.start();
     app.durations.start();
     const backUp = () => {
@@ -176,6 +195,16 @@ export class Runtime {
     this.refresh();
   }
 
+  private setRemote(on: boolean): void {
+    if (on) {
+      this.settings?.set(REMOTE_KEY, '1');
+      this.deps.remote.start();
+    } else {
+      this.settings?.delete(REMOTE_KEY);
+      this.deps.remote.stop();
+    }
+  }
+
   /** A throw inside a timer callback would be an uncaught exception and stop the whole server. */
   private guarded(what: string, work: () => unknown): void {
     try {
@@ -190,7 +219,12 @@ export class Runtime {
   }
 
   private view() {
-    return trayView(this.status(), `${this.address}:${this.deps.config.port}`);
+    return trayView(
+      this.status(),
+      `${this.address}:${this.deps.config.port}`,
+      undefined,
+      this.deps.remote.status(),
+    );
   }
 
   private fail(err: unknown): void {

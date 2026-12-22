@@ -21,10 +21,52 @@ Backups go to `D:\Almirah` (or `Almirah` in your user folder if there is no `D:`
 - **Something wrong:** run `check-autostart.bat` and read `autostart-report.txt`.
 - **Update:** quit Almirah from the tray, replace the folder with a new download, run `setup.bat` again.
 
+## Settings
+
+Everything below lives in `~/.almirah/config.json` on the laptop, not in the code. Leave out anything you
+don't want to change; quit Almirah from the tray and start it again for a change to apply.
+
+```json
+{
+  "root": "D:\\Almirah",
+  "port": 47322,
+  "autoPause": {
+    "enterRamPercent": 90,
+    "exitRamPercent": 85,
+    "enterCpuPercent": 80,
+    "exitCpuPercent": 50,
+    "enterSamples": 3,
+    "exitSamples": 6,
+    "sampleSeconds": 10
+  }
+}
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `autoPause.enterRamPercent` | 90 | Backups wait while more than this much of the laptop's RAM is in use |
+| `autoPause.exitRamPercent` | 85 | …and carry on once RAM use stays below this |
+| `autoPause.enterCpuPercent` / `exitCpuPercent` | 80 / 50 | The same for processor use |
+| `autoPause.enterSamples` / `exitSamples` | 3 / 6 | How many checks in a row before pausing / resuming, so a short spike changes nothing |
+| `autoPause.sampleSeconds` | 10 | Seconds between checks |
+| `root`, `port` | `D:\Almirah`, 47322 | Backup folder, and the port phones connect to |
+| `tools.*` | | Where `ffmpeg`, `ffprobe`, `tesseract` and `cloudflared` are, if not on PATH |
+| `remote` | none | A fixed internet address, see [docs/remote-access.md](docs/remote-access.md) |
+
+The resume levels cannot be above the pause levels. A bad file stops Almirah from starting and says why in
+`~/.almirah/almirah-startup.log`.
+
+## Away from home
+
+Right-click the Almirah tray icon and tick **Let my phone connect from anywhere**. Your phone can then reach
+the laptop over mobile data or any other network, as long as the laptop is on and awake. It is off by
+default. Details, and what the phone app needs to do: [docs/remote-access.md](docs/remote-access.md).
+
 ## Security
 
-The phone and laptop talk over plain HTTP on your home network, protected by a pairing token. Use it only on
-a network you trust, and never forward its port to the internet. Privacy: [PRIVACY.md](PRIVACY.md).
+On your home network the phone and laptop talk over plain HTTP, protected by a pairing token. Use it only on
+a network you trust, and never forward its port to the internet: the tray option above is the safe way to
+reach the laptop from outside (HTTPS through Cloudflare, no open port). Privacy: [PRIVACY.md](PRIVACY.md).
 
 ## Development
 

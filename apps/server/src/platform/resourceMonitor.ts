@@ -1,8 +1,8 @@
-import { cpus, freemem } from 'node:os';
+import { cpus, freemem, totalmem } from 'node:os';
 import type { ResourceSample } from '../runtime/autoPausePolicy.js';
 
 export interface ResourceMonitor {
-  /** Free RAM now, and CPU use since the previous call (0 on the first call). */
+  /** RAM in use now, and CPU use since the previous call (0 on the first call). */
   sample(): ResourceSample;
 }
 
@@ -17,6 +17,7 @@ export class NodeOsResourceMonitor implements ResourceMonitor {
   constructor(
     private readonly readCpus: () => Pick<ReturnType<typeof cpus>[number], 'times'>[] = cpus,
     private readonly readFree: () => number = freemem,
+    private readonly readTotal: () => number = totalmem,
   ) {}
 
   sample(): ResourceSample {
@@ -31,6 +32,8 @@ export class NodeOsResourceMonitor implements ResourceMonitor {
     const idle = this.previous ? current.idle - this.previous.idle : 0;
     this.previous = current;
     const cpuPercent = total > 0 ? Math.min(100, Math.max(0, (1 - idle / total) * 100)) : 0;
-    return { freeBytes: this.readFree(), cpuPercent };
+    const totalRam = this.readTotal();
+    const ramPercent = totalRam > 0 ? Math.min(100, Math.max(0, (1 - this.readFree() / totalRam) * 100)) : 0;
+    return { ramPercent, cpuPercent };
   }
 }

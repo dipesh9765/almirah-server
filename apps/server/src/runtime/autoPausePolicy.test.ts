@@ -6,18 +6,17 @@ import {
   type ResourceSample,
 } from './autoPausePolicy.js';
 
-const GB = 1024 ** 3;
 const T = {
-  enterFreeBytes: 1.5 * GB,
+  enterRamPercent: 90,
   enterCpuPercent: 80,
   enterSamples: 3,
-  exitFreeBytes: 2 * GB,
+  exitRamPercent: 85,
   exitCpuPercent: 50,
   exitSamples: 6,
 };
-const CALM: ResourceSample = { freeBytes: 8 * GB, cpuPercent: 10 };
-const LOW_RAM: ResourceSample = { freeBytes: 1 * GB, cpuPercent: 10 };
-const HIGH_CPU: ResourceSample = { freeBytes: 8 * GB, cpuPercent: 95 };
+const CALM: ResourceSample = { ramPercent: 40, cpuPercent: 10 };
+const LOW_RAM: ResourceSample = { ramPercent: 95, cpuPercent: 10 };
+const HIGH_CPU: ResourceSample = { ramPercent: 40, cpuPercent: 95 };
 
 const feed = (start: AutoPauseState, ...samples: ResourceSample[]) =>
   samples.reduce((s, x) => nextAutoPause(s, x, T), start);
@@ -43,9 +42,11 @@ describe('nextAutoPause', () => {
     expect(feed(INITIAL_AUTO_PAUSE, LOW_RAM, HIGH_CPU, LOW_RAM).busy).toBe(true);
   });
   it('values exactly at the enter thresholds are not overloaded', () => {
-    const edge = { freeBytes: T.enterFreeBytes, cpuPercent: T.enterCpuPercent };
+    const edge = { ramPercent: T.enterRamPercent, cpuPercent: T.enterCpuPercent };
     expect(feed(INITIAL_AUTO_PAUSE, ...rep(edge, 10))).toEqual(INITIAL_AUTO_PAUSE);
-    expect(feed(INITIAL_AUTO_PAUSE, ...rep({ ...edge, freeBytes: edge.freeBytes - 1 }, 3)).busy).toBe(true);
+    expect(feed(INITIAL_AUTO_PAUSE, ...rep({ ...edge, ramPercent: edge.ramPercent + 0.01 }, 3)).busy).toBe(
+      true,
+    );
     expect(feed(INITIAL_AUTO_PAUSE, ...rep({ ...edge, cpuPercent: 80.01 }, 3)).busy).toBe(true);
   });
 
@@ -62,17 +63,17 @@ describe('nextAutoPause', () => {
     expect(feed(busy, ...rep(LOW_RAM, 20)).busy).toBe(true);
     expect(feed(busy, ...rep(HIGH_CPU, 20)).busy).toBe(true);
   });
-  it('hysteresis: free RAM between enter and exit thresholds is not calm while busy', () => {
-    const between = { freeBytes: 1.8 * GB, cpuPercent: 10 };
+  it('hysteresis: RAM use between the exit and enter levels is not calm while busy', () => {
+    const between = { ramPercent: 87, cpuPercent: 10 };
     expect(feed(busy, ...rep(between, 20)).busy).toBe(true);
     expect(feed(INITIAL_AUTO_PAUSE, ...rep(between, 20)).busy).toBe(false);
   });
   it('values exactly at the exit thresholds are not calm', () => {
-    const edge = { freeBytes: T.exitFreeBytes, cpuPercent: 10 };
+    const edge = { ramPercent: T.exitRamPercent, cpuPercent: 10 };
     expect(feed(busy, ...rep(edge, 20)).busy).toBe(true);
-    const cpuEdge = { freeBytes: 8 * GB, cpuPercent: T.exitCpuPercent };
+    const cpuEdge = { ramPercent: 40, cpuPercent: T.exitCpuPercent };
     expect(feed(busy, ...rep(cpuEdge, 20)).busy).toBe(true);
-    expect(feed(busy, ...rep({ freeBytes: T.exitFreeBytes + 1, cpuPercent: 49.9 }, 6)).busy).toBe(false);
+    expect(feed(busy, ...rep({ ramPercent: T.exitRamPercent - 0.01, cpuPercent: 49.9 }, 6)).busy).toBe(false);
   });
   it('does not mutate its input state', () => {
     const s = { busy: false, streak: 1 };

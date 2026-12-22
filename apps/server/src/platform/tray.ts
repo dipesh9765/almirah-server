@@ -85,6 +85,10 @@ export class Systray2Tray implements TrayController {
       { action: 'resume', item: item('Resume now', view.canResume) },
       { action: null, item: SysTray.separator },
       { action: 'pair', item: item('Pair a phone…', view.ready) },
+      {
+        action: 'toggleRemote',
+        item: { ...item('Let my phone connect from anywhere', view.ready), checked: view.remoteOn },
+      },
       { action: 'openFolder', item: item('Open backup folder', view.ready) },
       { action: null, item: SysTray.separator },
       { action: 'quit', item: item('Quit Almirah (stops backups)') },
